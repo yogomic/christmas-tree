@@ -317,8 +317,10 @@
     /* morph: text -> tree, elastic with vortex */
     '  float mt=clamp(uMorph*1.45-seed*0.30-h3*0.15,0.0,1.0);',
     '  float me=easeOutElasticSoft(mt);',
-    /* rotate tree around Y */
-    '  float cs=cos(uRotY); float sn=sin(uRotY);',
+    /* rotate tree around Y; kind 5 (ground pool + halo sparkles) stays put,
+       only twinkling, so the snow-like sparkles never orbit with the tree */
+    '  float rotA=uRotY*(1.0-step(4.5,kind));',
+    '  float cs=cos(rotA); float sn=sin(rotA);',
     '  vec3 tree=aTree;',
     '  float rx=tree.x*cs+tree.z*sn;',
     '  float rz=-tree.x*sn+tree.z*cs;',
