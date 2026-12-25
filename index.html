@@ -184,6 +184,17 @@
         background:#3d0f0f;color:#ffd9d0;font-size:13px;line-height:1.6;
         border:1px solid #a33;
       }
+
+      /* ---------- shown until the tree's first frame lands ---------- */
+      #loading{
+        position:fixed;left:0;right:0;top:44%;z-index:4;
+        text-align:center;pointer-events:none;user-select:none;
+        color:var(--gold);font-size:14px;letter-spacing:.3em;text-indent:.3em;
+        animation:loadingPulse 1.6s ease-in-out infinite;
+      }
+      #loading .star{display:block;font-size:30px;letter-spacing:0;text-indent:0;margin-bottom:14px;color:var(--gold-bright);text-shadow:0 0 18px rgba(232,196,118,.8);}
+      @keyframes loadingPulse{0%,100%{opacity:.45;}50%{opacity:1;}}
+      @media (prefers-reduced-motion: reduce){#loading{animation:none;}}
       @media (max-width:480px){
         .masthead h1{letter-spacing:.3em;text-indent:.3em;}
         .wish{top:16%;}
@@ -191,7 +202,9 @@
     </style>
   </head>
   <body>
-    <div id="scene" aria-label="一棵金色的 3D 圣诞树，可以拖动旋转"></div>
+    <div id="scene" aria-label="一棵金色的圣诞树，可以拖动旋转"></div>
+
+    <div id="loading" aria-hidden="true"><span class="star">✦</span>正在把树搬进来…</div>
 
     <header class="masthead">
       <h1>MERRY CHRISTMAS</h1>
@@ -527,13 +540,397 @@
           errBox.style.display = "block";
           errBox.textContent = "小树出了一点问题：" + msg;
         }
-        window.addEventListener("error", function (e) { showErr(e.message || "未知错误"); });
+
+        /* The tree must show up no matter how this page was opened. The
+           3D scene needs three.min.js to load and a working WebGL2
+           context; in some in-app webviews (and in the single-file
+           export, where the library rides in as a base64 data: script)
+           one of those silently never happens and the page used to sit
+           black under the title. So: any failure before the first 3D
+           frame — library missing, context creation throwing, context
+           lost, or simply no frame within a few seconds — swaps in a
+           hand-drawn 2D version of the same golden tree instead of an
+           error banner. Music and click sparkles live in their own
+           scripts and are unaffected either way. */
+        var treeReady = false, fallbackStarted = false;
+        function hideLoading() {
+          var l = document.getElementById("loading");
+          if (l) l.style.display = "none";
+        }
+        window.addEventListener("error", function () {
+          if (!treeReady) startFallback();
+        });
+
+        function boot() {
+          try {
+            if (typeof THREE === "undefined") throw new Error("three.min.js did not load");
+            init();
+          } catch (e) {
+            startFallback();
+            return;
+          }
+          /* watchdog: a context that exists but never draws (lost GPU,
+             throttled rAF) still leaves a black page — fall back */
+          setTimeout(function () { if (!treeReady) startFallback(); }, 6000);
+        }
 
         /* Heavy 3D setup runs after first paint so the page itself loads instantly. */
         if (document.readyState === "loading") {
-          document.addEventListener("DOMContentLoaded", function () { setTimeout(init, 30); });
+          document.addEventListener("DOMContentLoaded", function () { setTimeout(boot, 30); });
         } else {
-          setTimeout(init, 30);
+          setTimeout(boot, 30);
+        }
+
+        /* ============================== 2D fallback tree ==============================
+           Same tree, drawn flat: dark-green tiers covered in gold baubles,
+           a spiralling garland, twinkling fairy lights, falling snow, a
+           glowing star, presents and a red pot. Spin becomes a gentle
+           sway (dragging sways it too); every button keeps working. */
+        function startFallback() {
+          if (fallbackStarted) return;
+          fallbackStarted = true;
+          treeReady = true;
+          hideLoading();
+          var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          var container = document.getElementById("scene");
+          container.innerHTML = "";
+          var canvas = document.createElement("canvas");
+          container.appendChild(canvas);
+          var ctx = canvas.getContext("2d");
+          if (!ctx) { showErr("这台设备画不出这棵树，换个浏览器试试"); return; }
+
+          var seed = 20261225;
+          function rnd() {
+            seed = (seed * 1664525 + 1013904223) % 4294967296;
+            return seed / 4294967296;
+          }
+
+          /* pre-rendered sprites so a frame is just drawImage calls */
+          function baubleSprite(hi, mid, lo) {
+            var c = document.createElement("canvas"); c.width = c.height = 64;
+            var g = c.getContext("2d");
+            var grad = g.createRadialGradient(24, 22, 3, 32, 32, 30);
+            grad.addColorStop(0, hi); grad.addColorStop(0.45, mid); grad.addColorStop(1, lo);
+            g.fillStyle = grad;
+            g.beginPath(); g.arc(32, 32, 30, 0, Math.PI * 2); g.fill();
+            g.fillStyle = "rgba(255,255,255,.85)";
+            g.beginPath(); g.arc(23, 21, 5, 0, Math.PI * 2); g.fill();
+            return c;
+          }
+          function glowSprite(color) {
+            var c = document.createElement("canvas"); c.width = c.height = 64;
+            var g = c.getContext("2d");
+            var grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+            grad.addColorStop(0, color);
+            grad.addColorStop(0.35, color.replace("1)", ".45)"));
+            grad.addColorStop(1, color.replace("1)", "0)"));
+            g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
+            return c;
+          }
+          var baubleSprites = [
+            baubleSprite("#fff3c4", "#e8c476", "#8a5f1c"),
+            baubleSprite("#ffe9a8", "#d9a83e", "#7c5514"),
+            baubleSprite("#fff8e0", "#f0d089", "#a67c2e"),
+            baubleSprite("#ffb59d", "#c62f36", "#6e1218"),
+            baubleSprite("#c8f2d4", "#2e8a52", "#12402a"),
+            baubleSprite("#ffffff", "#f3ead6", "#b3a37f")
+          ];
+          var baublePick = [0, 0, 1, 1, 2, 2, 0, 1, 3, 3, 4, 5];
+          var lightSprites = [
+            glowSprite("rgba(255,217,119,1)"), glowSprite("rgba(255,157,92,1)"),
+            glowSprite("rgba(255,107,107,1)"), glowSprite("rgba(126,226,160,1)"),
+            glowSprite("rgba(142,203,255,1)"), glowSprite("rgba(255,243,196,1)")
+          ];
+          var goldGlow = glowSprite("rgba(255,206,84,1)");
+
+          var baubles = [], fairyLights = [], flakes = [], bursts = [];
+          var i, t;
+          for (i = 0; i < 540; i++) {
+            t = Math.pow(rnd(), 0.78);
+            var halfW = 1 - t * 0.9;
+            baubles.push({
+              t: t, x: (rnd() * 2 - 1) * halfW,
+              r: (1 - t * 0.5) * (0.55 + rnd() * 0.85),
+              s: baublePick[Math.floor(rnd() * baublePick.length)],
+              phase: rnd() * Math.PI * 2
+            });
+          }
+          baubles.sort(function (a, b) { return a.t - b.t; });
+          for (i = 0; i < 110; i++) {
+            t = Math.pow(rnd(), 0.85);
+            fairyLights.push({
+              t: t, x: (rnd() * 2 - 1) * (1 - t * 0.9) * 1.02,
+              s: Math.floor(rnd() * lightSprites.length),
+              phase: rnd() * Math.PI * 2
+            });
+          }
+          for (i = 0; i < 170; i++) {
+            flakes.push({ x: rnd(), y: rnd(), r: 0.8 + rnd() * 2.1, v: 0.02 + rnd() * 0.05, phase: rnd() * Math.PI * 2 });
+          }
+
+          var spinOn = !reduced, snowOn = true, lightsOn = true;
+          var W = 0, H = 0, dragSway = 0;
+          function resize() {
+            var dpr = Math.min(window.devicePixelRatio || 1, 2);
+            W = window.innerWidth; H = window.innerHeight;
+            canvas.width = Math.round(W * dpr);
+            canvas.height = Math.round(H * dpr);
+            canvas.style.width = W + "px";
+            canvas.style.height = H + "px";
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          }
+          window.addEventListener("resize", resize);
+          resize();
+
+          var wishes = [
+            "愿你新的一年，<b>想学的都学会，想考的都考好</b>，日子闪闪发光。",
+            "愿你被喜欢的人惦记，被好吃的包围，<b>被好运气追着跑</b>。",
+            "愿 2027 年的每一个清晨都算数，<b>努力都有回声</b>。",
+            "愿你有一棵自己的树：<b>根扎得稳，星星摘得到</b>。",
+            "圣诞快乐。<b>愿你今年的愿望，明年都会变成日常。</b>"
+          ];
+          var wishIdx = 0, wishTimer = null;
+          var wishBox = document.getElementById("wishBox");
+          function makeWish(starX, starY) {
+            for (var j = 0; j < 90; j++) {
+              var a = rnd() * Math.PI * 2, sp = 40 + rnd() * 170;
+              bursts.push({
+                x: starX, y: starY,
+                vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 70,
+                s: Math.floor(rnd() * lightSprites.length), life: 0
+              });
+            }
+            wishBox.innerHTML = wishes[wishIdx % wishes.length];
+            wishIdx++;
+            wishBox.classList.add("show");
+            if (wishTimer) clearTimeout(wishTimer);
+            wishTimer = setTimeout(function () { wishBox.classList.remove("show"); }, 4200);
+          }
+
+          /* geometry of the tree for the current viewport */
+          function geom() {
+            var topY = H * 0.21, botY = H * 0.815;
+            return {
+              cx: W / 2, topY: topY, botY: botY,
+              maxHalf: Math.min(W * 0.44, H * 0.31),
+              starY: topY - Math.min(W * 0.44, H * 0.31) * 0.17
+            };
+          }
+
+          /* buttons: clone to drop any half-wired 3D handlers, then wire ours.
+             The music buttons are in another script and stay untouched. */
+          function rewire(id, get, set) {
+            var old = document.getElementById(id);
+            var btn = old.cloneNode(true);
+            btn.setAttribute("aria-pressed", String(get()));
+            old.parentNode.replaceChild(btn, old);
+            btn.addEventListener("click", function () {
+              set(!get());
+              btn.setAttribute("aria-pressed", String(get()));
+            });
+            return btn;
+          }
+          rewire("spinBtn", function () { return spinOn; }, function (v) { spinOn = v; });
+          rewire("snowBtn", function () { return snowOn; }, function (v) { snowOn = v; });
+          rewire("lightBtn", function () { return lightsOn; }, function (v) { lightsOn = v; });
+          var oldWish = document.getElementById("wishBtn");
+          var wishBtn = oldWish.cloneNode(true);
+          oldWish.parentNode.replaceChild(wishBtn, oldWish);
+          wishBtn.addEventListener("click", function () {
+            var g = geom();
+            makeWish(g.cx, g.starY);
+          });
+
+          /* tap the star for a wish, tap elsewhere to hide the controls,
+             drag to sway — same gestures as the 3D tree */
+          var downAt = 0, downX = 0, downY = 0, lastX = 0, dragging = false;
+          canvas.addEventListener("pointerdown", function (e) {
+            e.stopPropagation();
+            dragging = true; downAt = Date.now();
+            downX = lastX = e.clientX; downY = e.clientY;
+          });
+          canvas.addEventListener("pointermove", function (e) {
+            e.stopPropagation();
+            if (!dragging) return;
+            dragSway += (e.clientX - lastX) * 0.35;
+            lastX = e.clientX;
+          });
+          canvas.addEventListener("pointerup", function (e) {
+            e.stopPropagation();
+            dragging = false;
+            if (Date.now() - downAt > 260) return;
+            if (Math.hypot(e.clientX - downX, e.clientY - downY) > 8) return;
+            var g = geom();
+            if (Math.hypot(e.clientX - g.cx, e.clientY - g.starY) < 64) makeWish(g.cx, g.starY);
+            else document.body.classList.toggle("ui-hidden");
+          });
+          canvas.addEventListener("pointercancel", function () { dragging = false; });
+
+          var start = performance.now(), last = start;
+          function draw(now) {
+            requestAnimationFrame(draw);
+            var dt = Math.min((now - last) / 1000, 0.05);
+            last = now;
+            var time = reduced ? 0 : (now - start) / 1000;
+            var g = geom();
+            var sway = (spinOn && !reduced ? Math.sin(time * 0.55) * 7 : 0) + dragSway;
+            dragSway *= 0.96;
+
+            var bg = ctx.createLinearGradient(0, 0, 0, H);
+            bg.addColorStop(0, "#060806"); bg.addColorStop(0.75, "#040605"); bg.addColorStop(1, "#0a0d0a");
+            ctx.fillStyle = bg;
+            ctx.fillRect(0, 0, W, H);
+
+            /* snowy ground */
+            var ground = ctx.createRadialGradient(g.cx, g.botY + 26, 10, g.cx, g.botY + 26, g.maxHalf * 1.9);
+            ground.addColorStop(0, "rgba(120,135,140,.5)");
+            ground.addColorStop(0.55, "rgba(70,82,86,.28)");
+            ground.addColorStop(1, "rgba(70,82,86,0)");
+            ctx.fillStyle = ground;
+            ctx.beginPath();
+            ctx.ellipse(g.cx, g.botY + 26, g.maxHalf * 1.9, g.maxHalf * 0.34, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            function treeX(t2, xOff) {
+              return g.cx + xOff * g.maxHalf + sway * (0.25 + t2 * 0.75);
+            }
+            function treeY(t2) { return g.botY - t2 * (g.botY - g.topY); }
+
+            /* foliage tiers */
+            for (var k = 4; k >= 0; k--) {
+              var tBot = k * 0.19, tTop = Math.min(1, tBot + 0.34);
+              var wBot = (1 - tBot * 0.9) * g.maxHalf * 1.06;
+              var wTop = (1 - tTop * 0.9) * g.maxHalf * 0.4;
+              var grad = ctx.createLinearGradient(0, treeY(tTop), 0, treeY(tBot));
+              grad.addColorStop(0, "#1a4d30"); grad.addColorStop(1, "#0c2b1b");
+              ctx.fillStyle = grad;
+              ctx.beginPath();
+              ctx.moveTo(treeX(tTop, 0) - wTop * 0.3, treeY(tTop));
+              ctx.quadraticCurveTo(treeX(tBot, 0) - wBot, treeY(tBot) - (g.botY - g.topY) * 0.05, treeX(tBot, 0) - wBot * 0.92, treeY(tBot));
+              ctx.quadraticCurveTo(treeX(tBot, 0), treeY(tBot) + (g.botY - g.topY) * 0.045, treeX(tBot, 0) + wBot * 0.92, treeY(tBot));
+              ctx.quadraticCurveTo(treeX(tBot, 0) + wBot, treeY(tBot) - (g.botY - g.topY) * 0.05, treeX(tTop, 0) + wTop * 0.3, treeY(tTop));
+              ctx.quadraticCurveTo(treeX(tTop, 0), treeY(tTop) - (g.botY - g.topY) * 0.03, treeX(tTop, 0) - wTop * 0.3, treeY(tTop));
+              ctx.fill();
+            }
+
+            /* trunk + red pot with a gold rim */
+            var potW = g.maxHalf * 0.3, potH = g.maxHalf * 0.26;
+            ctx.fillStyle = "#5a3a22";
+            ctx.fillRect(g.cx - potW * 0.16, g.botY - potH * 0.5, potW * 0.32, potH * 0.7);
+            var potGrad = ctx.createLinearGradient(g.cx - potW, 0, g.cx + potW, 0);
+            potGrad.addColorStop(0, "#6e1616"); potGrad.addColorStop(0.5, "#a52a2a"); potGrad.addColorStop(1, "#5e1212");
+            ctx.fillStyle = potGrad;
+            ctx.beginPath();
+            ctx.moveTo(g.cx - potW, g.botY);
+            ctx.lineTo(g.cx + potW, g.botY);
+            ctx.lineTo(g.cx + potW * 0.78, g.botY + potH);
+            ctx.lineTo(g.cx - potW * 0.78, g.botY + potH);
+            ctx.closePath(); ctx.fill();
+            ctx.fillStyle = "#d9a94f";
+            ctx.fillRect(g.cx - potW * 1.04, g.botY - 3, potW * 2.08, 5);
+
+            /* presents */
+            var presents = [
+              [-0.78, 0.30, "#9e1f24", "#e8c476"], [0.8, 0.26, "#1d5c38", "#f0d089"],
+              [0.52, 0.2, "#c9973f", "#9e1f24"], [-0.48, 0.18, "#e8e2d2", "#1d5c38"]
+            ];
+            presents.forEach(function (p) {
+              var pw = g.maxHalf * p[1], ph = pw * 0.72;
+              var px = g.cx + p[0] * g.maxHalf - pw / 2, py = g.botY + potH * 0.55 - ph;
+              ctx.fillStyle = p[2];
+              ctx.fillRect(px, py, pw, ph);
+              ctx.fillStyle = p[3];
+              ctx.fillRect(px + pw * 0.42, py, pw * 0.16, ph);
+              ctx.fillRect(px, py + ph * 0.4, pw, ph * 0.18);
+            });
+
+            /* baubles */
+            for (var j = 0; j < baubles.length; j++) {
+              var b = baubles[j];
+              var r = Math.max(2, b.r * g.maxHalf * 0.062);
+              var bx = treeX(b.t, b.x) + (spinOn && !reduced ? Math.sin(time * 0.8 + b.phase) * 1.6 : 0);
+              ctx.drawImage(baubleSprites[b.s], bx - r, treeY(b.t) - r, r * 2, r * 2);
+            }
+
+            /* golden garland spiralling up */
+            var garlandTurns = 5.5, garlandSteps = 240;
+            for (var s2 = 0; s2 <= garlandSteps; s2++) {
+              var gt = s2 / garlandSteps;
+              var ga = gt * garlandTurns * Math.PI * 2 + (spinOn && !reduced ? time * 0.35 : 0);
+              var gx = treeX(gt, Math.sin(ga) * (1 - gt * 0.9) * 1.03);
+              var front = Math.cos(ga) > 0;
+              ctx.globalAlpha = front ? 0.95 : 0.22;
+              var gr = g.maxHalf * (front ? 0.055 : 0.04);
+              ctx.drawImage(goldGlow, gx - gr, treeY(gt) - gr, gr * 2, gr * 2);
+            }
+            ctx.globalAlpha = 1;
+
+            /* fairy lights */
+            for (var f = 0; f < fairyLights.length; f++) {
+              var fl = fairyLights[f];
+              var tw = lightsOn && !reduced ? 0.35 + 0.65 * Math.abs(Math.sin(time * 2.2 + fl.phase)) : 0.85;
+              ctx.globalAlpha = tw;
+              var fr = g.maxHalf * 0.075;
+              ctx.drawImage(lightSprites[fl.s], treeX(fl.t, fl.x) - fr, treeY(fl.t) - fr, fr * 2, fr * 2);
+            }
+            ctx.globalAlpha = 1;
+
+            /* the star */
+            var pulse = reduced ? 0.9 : 0.82 + Math.sin(time * 2.2) * 0.18;
+            var starR = g.maxHalf * 0.17;
+            var glowR = starR * (2.6 + pulse * 0.9);
+            ctx.globalAlpha = 0.5 + pulse * 0.3;
+            ctx.drawImage(goldGlow, g.cx + sway - glowR, g.starY - glowR, glowR * 2, glowR * 2);
+            ctx.globalAlpha = 1;
+            ctx.save();
+            ctx.translate(g.cx + sway, g.starY);
+            ctx.rotate(spinOn && !reduced ? Math.sin(time * 0.6) * 0.22 : 0);
+            var starGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, starR);
+            starGrad.addColorStop(0, "#fff6da"); starGrad.addColorStop(0.6, "#ffd968"); starGrad.addColorStop(1, "#d9a83e");
+            ctx.fillStyle = starGrad;
+            ctx.beginPath();
+            for (var p2 = 0; p2 < 10; p2++) {
+              var rad = p2 % 2 === 0 ? starR : starR * 0.42;
+              var ang = (p2 / 10) * Math.PI * 2 - Math.PI / 2;
+              var sx = Math.cos(ang) * rad, sy = Math.sin(ang) * rad;
+              if (p2 === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+            }
+            ctx.closePath(); ctx.fill();
+            ctx.restore();
+
+            /* wish bursts */
+            for (var q = bursts.length - 1; q >= 0; q--) {
+              var bp = bursts[q];
+              bp.life += dt;
+              bp.vy += 190 * dt;
+              bp.x += bp.vx * dt;
+              bp.y += bp.vy * dt;
+              ctx.globalAlpha = Math.max(0, 1 - bp.life / 1.6);
+              var br = g.maxHalf * 0.09;
+              ctx.drawImage(lightSprites[bp.s], bp.x - br, bp.y - br, br * 2, br * 2);
+              if (bp.life > 1.6) bursts.splice(q, 1);
+            }
+            ctx.globalAlpha = 1;
+
+            /* falling snow */
+            if (snowOn) {
+              ctx.fillStyle = "rgba(255,255,255,.9)";
+              for (var n = 0; n < flakes.length; n++) {
+                var fk = flakes[n];
+                if (!reduced) {
+                  fk.y += fk.v * dt;
+                  if (fk.y > 1.02) { fk.y = -0.02; fk.x = rnd(); }
+                }
+                var fx = fk.x * W + Math.sin(time * 0.9 + fk.phase) * 14;
+                ctx.globalAlpha = 0.35 + fk.r * 0.25;
+                ctx.beginPath();
+                ctx.arc(fx, fk.y * H, fk.r, 0, Math.PI * 2);
+                ctx.fill();
+              }
+              ctx.globalAlpha = 1;
+            }
+          }
+          requestAnimationFrame(draw);
         }
 
         function init() {
@@ -546,7 +943,10 @@
         scene.fog = new THREE.Fog(0x040605, 9, 21);
 
         var camera = new THREE.PerspectiveCamera(46, 1, 0.1, 100);
-        var renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+        /* no powerPreference: "high-performance" sends some Android
+           webviews down a GPU path that creates a context and then
+           never composites it — a black page with no error */
+        var renderer = new THREE.WebGLRenderer({ antialias: true });
         /* software renderers (no GPU) get a much lighter load so the page stays responsive */
         var isSoftware = false;
         try {
@@ -559,8 +959,12 @@
            old build started at 0.5x and only crept up toward a 1.5 cap, so
            on a modern phone (DPR 2.5-3) the tree stayed visibly blurry.
            The governor in the render loop now only steps DOWN, and never
-           below 1, if frames prove too slow. */
-        var targetPR = Math.min(window.devicePixelRatio || 1, 2.75);
+           below 1, if frames prove too slow. The cap is 2, not the full
+           2.75-3 some phones report: past 2 the extra pixels are barely
+           visible on a glowing tree, but the MSAA drawing buffer grows
+           with the square and can push a mid-range phone's GPU into
+           dropping the context altogether. */
+        var targetPR = Math.min(window.devicePixelRatio || 1, 2);
         var currentPR = isSoftware ? 0.6 : targetPR;
         renderer.setPixelRatio(currentPR);
         if (THREE.SRGBColorSpace) renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -568,6 +972,14 @@
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.toneMappingExposure = 1.12;
         container.appendChild(renderer.domElement);
+        /* a lost context leaves a black canvas and no JS error; give it
+           a moment to restore itself, then swap in the 2D tree */
+        renderer.domElement.addEventListener("webglcontextlost", function (e) {
+          e.preventDefault();
+          setTimeout(function () {
+            if (renderer.getContext().isContextLost()) startFallback();
+          }, 1200);
+        });
 
         /* cheap painted environment so the gold picks up warm reflections */
         try {
@@ -977,6 +1389,7 @@
           }
         }
         function frame(now) {
+          if (fallbackStarted) return; /* the 2D tree has taken over */
           requestAnimationFrame(frame);
           /* on a software renderer, draw at ~5fps and leave the main thread
              free the rest of the time */
@@ -1047,6 +1460,7 @@
 
             var rt0 = performance.now();
             renderer.render(scene, camera);
+            if (!treeReady) { treeReady = true; hideLoading(); }
             /* if frames repeatedly cost a fortune, we are on a software
                renderer even if its name hid it: switch to the light mode
                (0.6x and ~5fps — still 1.5x the old 0.4x resolution) */
@@ -1062,7 +1476,9 @@
               slowFrames = 0;
             }
           } catch (err) {
-            showErr(err && err.message ? err.message : String(err));
+            /* a frame that throws will throw every frame; hand the
+               page to the 2D tree instead of an error banner */
+            startFallback();
           }
         }
         requestAnimationFrame(frame);
