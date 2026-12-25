@@ -1,0 +1,888 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>光粒子圣诞树</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    overflow: hidden;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none; user-select: none;
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: #f4f1e6;
+    background:
+      radial-gradient(130% 75% at 50% 108%, #4a3410 0%, rgba(74,52,16,0) 58%),
+      radial-gradient(90% 60% at 50% -10%, #2b2a12 0%, rgba(43,42,18,0) 62%),
+      radial-gradient(70% 45% at 50% 42%, rgba(255,190,80,.14) 0%, rgba(255,190,80,0) 70%),
+      linear-gradient(180deg, #0d0f06 0%, #12140a 46%, #161a0d 78%, #0c0d05 100%);
+  }
+  #scene {
+    position: fixed; inset: 0; width: 100%; height: 100%; display: block;
+    touch-action: none; cursor: grab; opacity: .13;
+    transition: opacity .8s ease;
+  }
+  #scene:active { cursor: grabbing; }
+  body.started #scene { opacity: 1; }
+
+  .head {
+    position: fixed; top: 0; left: 0; right: 0;
+    padding: calc(env(safe-area-inset-top, 0px) + 26px) 20px 0;
+    text-align: center; pointer-events: none; z-index: 2;
+    opacity: 0; transform: translateY(-10px);
+    transition: opacity .7s ease, transform .7s ease;
+  }
+  .head.show { opacity: 1; transform: translateY(0); }
+  body.text-hidden .head {
+    opacity: 0; pointer-events: none;
+  }
+  .head h1 {
+    margin: 0;
+    font-family: Georgia, "Times New Roman", "Songti SC", serif;
+    font-style: italic; font-weight: 500;
+    font-size: clamp(30px, 7.5vw, 52px);
+    letter-spacing: .02em;
+    color: #f7ecd2;
+    text-shadow: 0 0 10px rgba(255, 205, 110, .30), 0 1px 6px rgba(0,0,0,.5);
+  }
+  .head p {
+    margin: 8px 0 0;
+    font-size: 14px; letter-spacing: .18em; text-indent: .18em;
+    color: rgba(255, 226, 170, .86);
+    text-shadow: 0 0 8px rgba(255, 190, 80, .28), 0 1px 6px rgba(0,0,0,.5);
+  }
+  .head.show p { animation: greeting-in .95s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes greeting-in {
+    from { opacity: 0; transform: translateY(9px); letter-spacing: .38em; }
+    to { opacity: 1; transform: translateY(0); letter-spacing: .18em; }
+  }
+  #wish {
+    margin-top: 14px;
+    font-size: 14px; letter-spacing: .14em;
+    color: #ffd98a;
+    min-height: 20px;
+    opacity: 0;
+    transition: opacity .45s ease;
+    text-shadow: 0 0 7px rgba(255, 190, 80, .40);
+  }
+  #wish.show { opacity: 1; }
+
+  /* opening name entry: the only controls on the page, gone once started */
+  #intro {
+    position: fixed; inset: 0; z-index: 5;
+    display: grid; place-items: center;
+    padding:
+      calc(env(safe-area-inset-top, 0px) + 24px) 22px
+      calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 24px);
+    background:
+      radial-gradient(72% 46% at 50% 42%, rgba(255, 190, 80, .13) 0%, rgba(255, 190, 80, 0) 72%),
+      linear-gradient(180deg, rgba(8, 10, 4, .68) 0%, rgba(8, 10, 4, .88) 100%);
+    transition: opacity .65s ease, visibility .65s ease;
+  }
+  body.started #intro { opacity: 0; visibility: hidden; pointer-events: none; }
+  .intro-inner {
+    width: min(430px, 100%);
+    text-align: center;
+    transition: opacity .65s ease, transform .65s ease;
+  }
+  body.started .intro-inner { opacity: 0; transform: translateY(-14px) scale(.985); }
+  .intro-kicker {
+    margin: 0;
+    font-family: Georgia, "Times New Roman", serif;
+    font-style: italic; font-size: 13px;
+    letter-spacing: .30em; text-indent: .30em;
+    color: #ffd98a;
+    text-shadow: 0 0 8px rgba(255, 190, 80, .35);
+  }
+  #intro h2 {
+    margin: 14px 0 10px;
+    font-family: Georgia, "Songti SC", "STSong", serif;
+    font-size: clamp(34px, 9vw, 52px); font-weight: 500;
+    letter-spacing: .04em;
+    color: #f7ecd2;
+    text-shadow: 0 0 12px rgba(255, 205, 110, .28), 0 2px 10px rgba(0,0,0,.55);
+  }
+  .intro-copy {
+    margin: 0;
+    font-size: 14px; letter-spacing: .08em; line-height: 1.7;
+    color: rgba(255, 236, 196, .72);
+  }
+  #nameForm { margin-top: 34px; }
+  #nameForm label {
+    display: block; margin-bottom: 8px;
+    font-size: 12px; letter-spacing: .34em; text-indent: .34em;
+    color: rgba(255, 226, 170, .66);
+  }
+  #nameInput {
+    width: 100%;
+    appearance: none; -webkit-appearance: none;
+    border: 0; border-bottom: 1px solid rgba(255, 209, 102, .55);
+    border-radius: 0;
+    background: linear-gradient(180deg, rgba(10, 12, 5, .42), rgba(255, 209, 102, .07));
+    color: #fff3c4;
+    font: inherit; font-size: 22px; text-align: center;
+    padding: 12px 14px 14px;
+    outline: none;
+    -webkit-user-select: text; user-select: text;
+    caret-color: #ffd166;
+    transition: border-color .25s ease, background .25s ease;
+  }
+  #nameInput::placeholder {
+    color: rgba(255, 236, 196, .38);
+    font-size: 16px; letter-spacing: .12em;
+  }
+  #nameInput:focus {
+    border-bottom-color: #ffd166;
+    background: linear-gradient(180deg, rgba(10, 12, 5, .50), rgba(255, 209, 102, .12));
+  }
+  #nameInput.shake { animation: name-shake .38s ease; }
+  @keyframes name-shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-7px); }
+    55% { transform: translateX(6px); }
+    80% { transform: translateX(-3px); }
+  }
+  #nameError {
+    min-height: 20px; margin: 8px 0 0;
+    font-size: 13px; letter-spacing: .08em;
+    color: #ffb45e;
+  }
+  .start-button {
+    margin-top: 12px;
+    appearance: none; -webkit-appearance: none;
+    font: inherit; font-size: 15px;
+    letter-spacing: .20em; text-indent: .20em;
+    color: #2b1d05;
+    background: linear-gradient(180deg, #ffe9a8 0%, #f4c95d 100%);
+    border: 1px solid rgba(255, 243, 196, .85);
+    border-radius: 999px;
+    padding: 13px 32px;
+    cursor: pointer;
+    box-shadow: 0 8px 28px rgba(244, 201, 93, .22), inset 0 1px 0 rgba(255,255,255,.65);
+    transition: transform .2s ease, box-shadow .2s ease, filter .2s ease;
+  }
+  .start-button:hover {
+    transform: translateY(-1px);
+    filter: brightness(1.04);
+    box-shadow: 0 11px 32px rgba(244, 201, 93, .30), inset 0 1px 0 rgba(255,255,255,.65);
+  }
+  .start-button:active { transform: scale(.98); }
+  .start-button:focus-visible { outline: 2px solid rgba(255, 217, 138, .9); outline-offset: 3px; }
+  .intro-hint {
+    margin: 24px 0 0;
+    font-size: 12px; letter-spacing: .14em; text-indent: .14em;
+    color: rgba(255, 226, 170, .48);
+  }
+  @media (max-width: 520px) {
+    #nameForm { margin-top: 28px; }
+    .intro-hint { letter-spacing: .08em; text-indent: .08em; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #wish, .head, #scene, #intro, .intro-inner, .start-button { transition: none; }
+    .head.show p, #nameInput.shake { animation: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="输入名字后，光粒子先拼出名字和 Merry Christmas，再汇聚成一棵圣诞树。轻点屏幕隐藏或显示文字，拖动转动"></canvas>
+
+<header class="head" id="head">
+  <h1>Merry Christmas</h1>
+  <p id="greetingLine">圣诞快乐</p>
+  <div id="wish" aria-live="polite"></div>
+</header>
+
+<section id="intro" aria-label="输入名字">
+  <div class="intro-inner">
+    <p class="intro-kicker">MERRY CHRISTMAS</p>
+    <h2>为你点亮一棵树</h2>
+    <p class="intro-copy">写下名字，让祝福先以光的样子出现。</p>
+    <form id="nameForm" novalidate>
+      <label for="nameInput">你的名字</label>
+      <input id="nameInput" name="name" type="text" maxlength="16"
+             placeholder="在这里写下名字" autocomplete="name"
+             autocapitalize="words" enterkeyhint="go" />
+      <p id="nameError" aria-live="polite"></p>
+      <button class="start-button" type="submit">点亮圣诞树</button>
+    </form>
+    <p class="intro-hint">轻点屏幕隐藏文字 · 拖动转动</p>
+  </div>
+</section>
+
+<script>
+(function () {
+  "use strict";
+
+  var canvas = document.getElementById("scene");
+  var ctx = canvas.getContext("2d", { alpha: true });
+  var wishEl = document.getElementById("wish");
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* ---------- palettes ---------- */
+  /* green body, gold light: leaves stay green with a gilded sheen,
+     garland / ornaments / star carry the gold */
+  var THEMES = [
+    { name: "绿金主体",
+      leaf: ["#17603a", "#249653", "#6fbf4a", "#0d4a2c", "#c9a227"],
+      garland: "#ffd166",
+      orn: ["#ffd166", "#fff3c4", "#ffb45e", "#ff6b5e", "#ffe9a8"],
+      trunk: ["#4a2f18", "#6b4423", "#8a5a2b", "#54371f", "#a97a3a"],
+      star: "#ffe9a8" },
+    { name: "香槟绿金",
+      leaf: ["#14584a", "#1f8a6b", "#7fc24e", "#0c4034", "#d4af37"],
+      garland: "#ffe9b0",
+      orn: ["#fff3c4", "#ffd98a", "#ffffff", "#ffb45e", "#ffe9a8"],
+      trunk: ["#513619", "#75502a", "#9c743c", "#5d4022", "#bd9250"],
+      star: "#fff3c4" },
+    { name: "深翠鎏金",
+      leaf: ["#0f4d2e", "#1c7a45", "#4da63e", "#093d24", "#b8860b"],
+      garland: "#ffb84d",
+      orn: ["#ffb45e", "#ffd166", "#ff5d5d", "#fff3c4", "#f4a950"],
+      trunk: ["#402812", "#5d3a1e", "#7d5127", "#4a3018", "#96683a"],
+      star: "#ffd98a" }
+  ];
+  var themeIdx = 0;
+
+  /* ---------- glow sprites (pre-rendered once, drawn cheaply) ---------- */
+  function makeSprite(color) {
+    var s = document.createElement("canvas");
+    s.width = s.height = 64; /* small source: cheaper to scale thousands of times */
+    var c = s.getContext("2d");
+    /* sharp fine grain: near-solid core out to ~44% of the radius, then a
+       short tight falloff — almost no wide halo to blur neighbouring grains */
+    var r = parseInt(color.slice(1, 3), 16), gg = parseInt(color.slice(3, 5), 16), b = parseInt(color.slice(5, 7), 16);
+    function lite(f) {
+      function ch(v) { var t = Math.round(v + (255 - v) * f).toString(16); return t.length < 2 ? "0" + t : t; }
+      return "#" + ch(r) + ch(gg) + ch(b);
+    }
+    var g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, lite(0.58));
+    g.addColorStop(0.26, lite(0.22));
+    g.addColorStop(0.44, color);
+    g.addColorStop(0.58, color + "4d");
+    g.addColorStop(0.78, color + "0d");
+    g.addColorStop(1, color + "00");
+    c.fillStyle = g;
+    c.fillRect(0, 0, 64, 64);
+    return s;
+  }
+  var sprites = {};
+  function spriteFor(color) {
+    if (!sprites[color]) sprites[color] = makeSprite(color);
+    return sprites[color];
+  }
+
+  /* ---------- geometry ---------- */
+  var W = 0, H = 0, cx = 0, topY = 0, treeH = 0, maxR = 0;
+  function resize() {
+    /* cap at 2x: still retina-sharp for fine particles, far fewer pixels
+       to fill on 2.75x/3x phones, which is where the frame rate was going */
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cx = W / 2;
+    /* tree sits lower, star and top branches clear of the title,
+       greeting and wish lines above it */
+    if (H > W * 1.2) { /* portrait */
+      topY = Math.max(H * 0.25, Math.min(178, H * 0.30));
+      treeH = H * 0.44;
+      maxR = Math.min(W * 0.35, H * 0.245, 290);
+    } else {
+      topY = Math.max(H * 0.26, Math.min(182, H * 0.32));
+      treeH = H * 0.515;
+      maxR = Math.min(W * 0.33, H * 0.27, 290);
+    }
+  }
+
+  /* ---------- particles: fixed pool, no per-frame allocation ---------- */
+  var isSmall = Math.min(window.innerWidth, window.innerHeight) < 520;
+  /* richer and finer: more grains, each one smaller and sharper —
+     the leaner draw path below is what pays for the extra count */
+  var LEAF_N = isSmall ? 6400 : 7800;
+  var GARLAND_N = isSmall ? 1250 : 1550;
+  var ORN_N = isSmall ? 560 : 680;
+  var TRUNK_N = 520;
+  var LEAF_CI = [0, 1, 1, 2, 3, 1, 2, 0, 4, 2]; /* mostly green, ~1 in 10 gilded */
+  var particles = [];
+  var i, t, tier;
+
+  function profile(t) { /* cone silhouette with layered tiers */
+    tier = (t * 6.5) % 1;
+    return Math.pow(t, 0.92) * (0.80 + 0.20 * tier);
+  }
+
+  for (i = 0; i < LEAF_N; i++) {
+    t = Math.pow(Math.random(), 0.72);
+    particles.push({
+      kind: 0, t: t,
+      ang: Math.random() * Math.PI * 2,
+      rad: profile(t) * (Math.random() < 0.78 ? 0.82 + Math.random() * 0.18 : 0.30 + Math.random() * 0.55),
+      ci: LEAF_CI[(Math.random() * LEAF_CI.length) | 0],
+      size: 2.7 + Math.random() * 2.6,
+      phase: Math.random() * Math.PI * 2,
+      tw: 0.6 + Math.random() * 1.8
+    });
+  }
+  for (i = 0; i < GARLAND_N; i++) {
+    t = i / GARLAND_N;
+    particles.push({
+      kind: 1, t: 0.04 + t * 0.94,
+      ang: t * Math.PI * 2 * 6.5 + (i % 2) * Math.PI, /* double helix */
+      rad: profile(0.04 + t * 0.94) * 1.02,
+      ci: 0,
+      size: 3.1 + Math.random() * 2.7,
+      phase: Math.random() * Math.PI * 2,
+      tw: 1.4 + Math.random() * 2.2
+    });
+  }
+  for (i = 0; i < ORN_N; i++) {
+    t = 0.10 + Math.pow(Math.random(), 0.8) * 0.88;
+    particles.push({
+      kind: 2, t: t,
+      ang: Math.random() * Math.PI * 2,
+      rad: profile(t) * (0.96 + Math.random() * 0.08),
+      ci: (Math.random() * 5) | 0,
+      size: 5.8 + Math.random() * 4.4,
+      phase: Math.random() * Math.PI * 2,
+      tw: 0.8 + Math.random() * 1.4
+    });
+  }
+  /* trunk: thick, tapered, flared at the base, golden-brown bark */
+  for (i = 0; i < TRUNK_N; i++) {
+    t = 0.97 + Math.random() * 0.13;
+    particles.push({
+      kind: 3, t: t,
+      ang: Math.random() * Math.PI * 2,
+      rad: Math.sqrt(Math.random()) * (0.105 + (t - 0.97) * 0.35),
+      ci: (Math.random() * 5) | 0, size: 3.6 + Math.random() * 3,
+      phase: Math.random() * Math.PI * 2, tw: 0.4
+    });
+  }
+  /* precomputed trig: per-frame rotation becomes two multiplies per grain,
+     and twinkle reads a sine lookup table instead of calling Math.sin */
+  for (i = 0; i < particles.length; i++) {
+    particles[i].cosA = Math.cos(particles[i].ang);
+    particles[i].sinA = Math.sin(particles[i].ang);
+  }
+  var SIN_LUT = new Float32Array(1024);
+  for (i = 0; i < 1024; i++) SIN_LUT[i] = Math.sin(i / 1024 * Math.PI * 2);
+  for (i = particles.length - 1; i > 0; i--) {
+    var ri = (Math.random() * (i + 1)) | 0;
+    var rtmp = particles[i]; particles[i] = particles[ri]; particles[ri] = rtmp;
+  }
+  var TOTAL = particles.length;
+  var active = TOTAL; /* every particle, every frame — no shedding */
+
+  /* ---------- letter targets: sample the entered name over
+     "MERRY CHRISTMAS", or the plain greeting before a name is entered --- */
+  function assignLetters(displayName) {
+    var LW = 1000, LH = 520;
+    var off = document.createElement("canvas");
+    off.width = LW; off.height = LH;
+    var c = off.getContext("2d", { willReadFrequently: true });
+    c.fillStyle = "#fff";
+    c.textAlign = "center";
+    c.textBaseline = "alphabetic";
+    function fitFont(text, base, maxWidth) {
+      c.font = "700 " + base + "px Georgia, 'Songti SC', 'STSong', 'Times New Roman', serif";
+      var width = c.measureText(text).width || 1;
+      var size = Math.max(42, Math.floor(base * Math.min(1, maxWidth / width)));
+      c.font = "700 " + size + "px Georgia, 'Songti SC', 'STSong', 'Times New Roman', serif";
+      return size;
+    }
+    if (displayName) {
+      fitFont(displayName, 196, 900);
+      c.fillText(displayName, LW / 2, 208);
+      fitFont("MERRY CHRISTMAS", 94, 880);
+      c.fillText("MERRY CHRISTMAS", LW / 2, 402);
+    } else {
+      fitFont("CHRISTMAS", 160, 920);
+      c.fillText("MERRY", LW / 2, 196);
+      c.fillText("CHRISTMAS", LW / 2, 402);
+    }
+    var img = c.getImageData(0, 0, LW, LH).data;
+
+    function collect(step) {
+      var pts = [];
+      for (var y = 0; y < LH; y += step) {
+        for (var x = 0; x < LW; x += step) {
+          if (img[(y * LW + x) * 4 + 3] > 128) pts.push({ x: x, y: y });
+        }
+      }
+      return pts;
+    }
+    var step = 5, pts = collect(step);
+    while (pts.length < TOTAL && step > 2) { step--; pts = collect(step); }
+    while (pts.length > TOTAL * 2.4 && step < 12) { step++; pts = collect(step); }
+    /* shuffle, take one point per particle, then sort top-to-bottom so
+       upper letters flow into the treetop and lower ones into the skirt */
+    for (var k = pts.length - 1; k > 0; k--) {
+      var r = (Math.random() * (k + 1)) | 0;
+      var tmp = pts[k]; pts[k] = pts[r]; pts[r] = tmp;
+    }
+    pts = pts.slice(0, TOTAL);
+    while (pts.length < TOTAL) {
+      var src = pts[(Math.random() * pts.length) | 0];
+      pts.push({ x: src.x + (Math.random() - 0.5) * 8, y: src.y + (Math.random() - 0.5) * 8 });
+    }
+    pts.sort(function (a, b) { return (a.y - b.y) || (a.x - b.x); });
+
+    var order = particles.map(function (p, idx) { return idx; });
+    order.sort(function (a, b) { return particles[a].t - particles[b].t; });
+    var LETTER_COLORS = ["#ffd98a", "#fff3c4", "#ffb45e", "#ffe9a8", "#f4c95d"];
+    for (var n = 0; n < TOTAL; n++) {
+      var p = particles[order[n]];
+      p.lx = pts[n].x / LW;
+      p.ly = pts[n].y / LH;
+      p.delay = Math.min(0.32, p.t * 0.26 + Math.random() * 0.06);
+      p.sway = (Math.random() - 0.5) * 116;
+      p.arc = 18 + Math.random() * 66;
+      p.letterColor = LETTER_COLORS[(Math.random() * LETTER_COLORS.length) | 0];
+      p.letterSize = 2.1 + Math.random() * 1.3;
+    }
+  }
+  assignLetters("");
+
+  /* ---------- per-particle sprites: letter -> blend -> flash -> tree ----------
+     Precomputed so the frame loop never does color math or cache lookups.
+     Theme changes sweep bottom-to-top as a wave with a little size pop. */
+  var blendCache = {};
+  function blendHex(a, b, f) {
+    var key = a + b + f;
+    if (blendCache[key]) return blendCache[key];
+    var ar = parseInt(a.slice(1, 3), 16), ag = parseInt(a.slice(3, 5), 16), ab = parseInt(a.slice(5, 7), 16);
+    var br = parseInt(b.slice(1, 3), 16), bg = parseInt(b.slice(3, 5), 16), bb = parseInt(b.slice(5, 7), 16);
+    function ch(x, y) {
+      var v = Math.round(x + (y - x) * f).toString(16);
+      return v.length < 2 ? "0" + v : v;
+    }
+    var out = "#" + ch(ar, br) + ch(ag, bg) + ch(ab, bb);
+    blendCache[key] = out;
+    return out;
+  }
+  function colorOf(theme, p) {
+    return p.kind === 0 ? theme.leaf[p.ci]
+         : p.kind === 1 ? theme.garland
+         : p.kind === 2 ? theme.orn[p.ci]
+         : theme.trunk[p.ci];
+  }
+  var themeWaveStart = -1e9;
+  function refreshParticleSprites(prevIdx) {
+    var theme = THEMES[themeIdx];
+    var prev = prevIdx === null ? theme : THEMES[prevIdx];
+    for (var k = 0; k < TOTAL; k++) {
+      var p = particles[k];
+      var treeColor = colorOf(theme, p);
+      p.letterSprite = spriteFor(p.letterColor);
+      p.prevSprite = spriteFor(colorOf(prev, p));
+      p.treeSprite = spriteFor(treeColor);
+      p.midSprite = spriteFor(blendHex(p.letterColor, treeColor, 0.55));
+      p.flashSprite = spriteFor(blendHex(treeColor, "#ffffff", 0.55));
+    }
+  }
+  refreshParticleSprites(null);
+
+  /* snow */
+  var SNOW_N = isSmall ? 200 : 260;
+  var snow = [];
+  for (i = 0; i < SNOW_N; i++) {
+    snow.push({
+      x: Math.random(), y: Math.random(),
+      r: 0.8 + Math.random() * 2.1,
+      v: 0.014 + Math.random() * 0.03,
+      sway: Math.random() * Math.PI * 2,
+      a: 0.18 + Math.random() * 0.47
+    });
+  }
+  var snowOn = true;
+
+  /* ambient gold dust drifting around the tree */
+  var DUST_N = 240;
+  var dust = [];
+  for (i = 0; i < DUST_N; i++) {
+    dust.push({
+      x: Math.random(), y: Math.random(),
+      r: 1.5 + Math.random() * 3,
+      v: 0.006 + Math.random() * 0.016,
+      sway: Math.random() * Math.PI * 2,
+      a: 0.06 + Math.random() * 0.16
+    });
+  }
+
+  /* burst sparkles */
+  var sparks = [];
+  function burst(x, y, count) {
+    for (var k = 0; k < (count || 90); k++) {
+      var a = Math.random() * Math.PI * 2;
+      var sp = 40 + Math.random() * 190;
+      sparks.push({
+        x: x, y: y,
+        vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 60,
+        life: 1, decay: 0.55 + Math.random() * 0.7,
+        size: 3.6 + Math.random() * 6,
+        color: THEMES[themeIdx].orn[(Math.random() * 5) | 0]
+      });
+    }
+    if (sparks.length > 900) sparks.splice(0, sparks.length - 900);
+  }
+
+  /* ---------- wishes ---------- */
+  var WISHES = [
+    "愿你今晚有热饮和好梦",
+    "愿所有的灯都为你亮着",
+    "愿你想要的都慢慢靠近",
+    "愿冬天对你温柔一点",
+    "愿你笑起来像星星一样",
+    "圣诞快乐，不止今晚"
+  ];
+  var wishIdx = -1, wishTimer = 0;
+  function showWish() {
+    wishIdx = (wishIdx + 1) % WISHES.length;
+    wishEl.textContent = WISHES[wishIdx];
+    wishEl.classList.add("show");
+    clearTimeout(wishTimer);
+    wishTimer = setTimeout(function () { wishEl.classList.remove("show"); }, 3200);
+  }
+
+  /* ---------- morph state: waiting for a name, then name -> tree ---------- */
+  var headEl = document.getElementById("head");
+  var greetingLine = document.getElementById("greetingLine");
+  var introEl = document.getElementById("intro");
+  var nameForm = document.getElementById("nameForm");
+  var nameInput = document.getElementById("nameInput");
+  var nameError = document.getElementById("nameError");
+  var started = false;
+  var mode = reduced ? "tree" : "waiting"; /* waiting | letters | toTree | tree | toLetters */
+  var modeStart = performance.now();
+  var morphG = reduced ? 1 : 0; /* 0 = letters, 1 = tree */
+  var HOLD_MS = 1250, TO_TREE_MS = 2600, TO_LETTERS_MS = 1400;
+  if (reduced) headEl.classList.add("show");
+
+  function startExperience(name) {
+    if (started) return;
+    started = true;
+    assignLetters(name);
+    refreshParticleSprites(null);
+    greetingLine.textContent = name + "，圣诞快乐";
+    document.body.classList.add("started");
+    introEl.setAttribute("aria-hidden", "true");
+    nameInput.blur();
+    if (reduced) {
+      mode = "tree";
+      morphG = 1;
+      headEl.classList.add("show");
+      showWish();
+    } else {
+      mode = "letters";
+      morphG = 0;
+      /* let the entry screen fade first, then hold the name long enough
+         to read it before the particles flow into the tree */
+      modeStart = performance.now() + 650;
+    }
+  }
+  nameForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var name = nameInput.value.trim().replace(/\s+/g, " ");
+    if (!name) {
+      nameError.textContent = "先写下名字，再点亮它吧。";
+      nameInput.classList.remove("shake");
+      void nameInput.offsetWidth;
+      nameInput.classList.add("shake");
+      nameInput.focus();
+      return;
+    }
+    nameError.textContent = "";
+    startExperience(name);
+  });
+  nameInput.addEventListener("input", function () {
+    if (nameError.textContent) nameError.textContent = "";
+  });
+  if (window.matchMedia("(pointer: fine)").matches) nameInput.focus();
+
+  function replayMorph() {
+    if (mode === "tree") { mode = "toLetters"; modeStart = performance.now(); }
+    else if (mode === "letters") { mode = "toTree"; modeStart = performance.now(); }
+  }
+  /* no bottom buttons and no eye: a tap on the screen hides / shows text */
+  function toggleText() {
+    var hidden = document.body.classList.toggle("text-hidden");
+    if (!hidden) showWish();
+  }
+  function cycleTheme() {
+    var prevIdx = themeIdx;
+    themeIdx = (themeIdx + 1) % THEMES.length;
+    refreshParticleSprites(prevIdx);
+    themeWaveStart = performance.now();
+    burst(cx, topY + treeH * 0.45, 70);
+  }
+  function toggleSnow() { snowOn = !snowOn; }
+  function spinBoost() { rotVel += 3.2; burst(cx, topY + 6); }
+  document.addEventListener("keydown", function (e) {
+    if (!started || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.target === nameInput) return;
+    var k = e.key.toLowerCase();
+    if (k === "h") toggleText();
+    else if (k === "m") replayMorph();
+    else if (k === "t") cycleTheme();
+    else if (k === "s") toggleSnow();
+    else if (k === " " || k === "r") { e.preventDefault(); spinBoost(); }
+  });
+
+  /* ---------- interaction ---------- */
+  var rot = 0, rotVel = 0; /* rad/s, eases up once the tree forms */
+  var BASE_VEL = reduced ? 0 : 0.27;
+  var dragging = false, lastX = 0, downX = 0, downY = 0, downT = 0, moved = 0;
+
+  canvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  canvas.addEventListener("pointerdown", function (e) {
+    dragging = true; moved = 0;
+    lastX = downX = e.clientX; downY = e.clientY; downT = performance.now();
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener("pointermove", function (e) {
+    if (!dragging) return;
+    var dx = e.clientX - lastX;
+    lastX = e.clientX;
+    var dist = Math.hypot(e.clientX - downX, e.clientY - downY);
+    if (dist > moved) moved = dist;
+    if (morphG > 0.9) {
+      rot += dx * 0.008;
+      rotVel = dx * 0.35;
+    }
+  });
+  function endPointer(e) {
+    if (!dragging) return;
+    dragging = false;
+    var quick = performance.now() - downT < 500;
+    if (!quick || moved >= 10) return;
+    /* a plain tap anywhere on the screen toggles the text — no eye button */
+    burst(e.clientX, e.clientY, 70);
+    toggleText();
+  }
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", function () {
+    dragging = false;
+  });
+
+  /* ---------- drawing ---------- */
+  function drawStar(x, y, r, color, pulse, alpha) {
+    var glow = spriteFor(color);
+    var gs = r * 5.5 * pulse;
+    ctx.globalAlpha = 0.40 * alpha;
+    ctx.drawImage(glow, x - gs / 2, y - gs / 2, gs, gs);
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    for (var k = 0; k < 10; k++) {
+      var ang = -Math.PI / 2 + k * Math.PI / 5;
+      var rr = k % 2 === 0 ? r : r * 0.45;
+      var px = x + Math.cos(ang) * rr, py = y + Math.sin(ang) * rr;
+      if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    var dt = Math.min((now - last) / 1000, 0.05);
+    last = now;
+    var time = now / 1000;
+
+    /* morph timeline */
+    var elapsed = now - modeStart;
+    if (mode === "waiting") {
+      morphG = 0;
+    } else if (mode === "letters") {
+      morphG = 0;
+      if (elapsed > HOLD_MS) { mode = "toTree"; modeStart = now; }
+    } else if (mode === "toTree") {
+      morphG = Math.min(1, elapsed / TO_TREE_MS);
+      if (morphG >= 1) {
+        mode = "tree"; modeStart = now;
+        burst(cx, topY + treeH * 0.38);
+        showWish();
+      }
+    } else if (mode === "toLetters") {
+      morphG = 1 - Math.min(1, elapsed / TO_LETTERS_MS);
+      if (morphG <= 0) { mode = "letters"; modeStart = now; }
+    } else {
+      morphG = 1;
+    }
+    headEl.classList.toggle("show", morphG > 0.82);
+
+    if (!dragging) {
+      var targetVel = mode === "tree" ? BASE_VEL : mode === "toTree" ? 0.62 : 0;
+      rotVel += (targetVel - rotVel) * Math.min(1, dt * (mode === "tree" ? 0.7 : 1.6));
+    }
+    rot += rotVel * dt;
+
+    ctx.clearRect(0, 0, W, H);
+    var theme = THEMES[themeIdx];
+    var groundY = topY + treeH * 1.085;
+
+    /* ground glow: green body light over a warm gold pool */
+    ctx.globalCompositeOperation = "lighter";
+    var gw = maxR * 2.6, gh = maxR * 0.52;
+    ctx.globalAlpha = 0.15 * morphG;
+    ctx.drawImage(spriteFor(theme.garland), cx - gw / 2, groundY - gh / 2, gw, gh);
+    ctx.globalAlpha = 0.11 * morphG;
+    ctx.drawImage(spriteFor(theme.leaf[1]), cx - gw * 0.36, groundY - gh * 0.42, gw * 0.72, gh * 0.84);
+    ctx.globalAlpha = 1;
+
+    /* drifting gold dust */
+    var dustSprite = spriteFor("#ffd98a");
+    for (var d = 0; d < DUST_N; d++) {
+      var du = dust[d];
+      if (!reduced) {
+        du.y -= du.v * dt;
+        du.sway += dt * 0.7;
+        if (du.y < -0.03) { du.y = 1.03; du.x = Math.random(); }
+      }
+      ctx.globalAlpha = du.a * (0.6 + 0.4 * Math.sin(time * 1.6 + du.sway * 3));
+      ctx.drawImage(dustSprite, du.x * W + Math.sin(du.sway) * 22 - du.r / 2, du.y * H - du.r / 2, du.r, du.r);
+    }
+    ctx.globalAlpha = 1;
+
+    /* letter block geometry */
+    var blockW = Math.min(W * 0.94, 780);
+    var blockH = blockW * 0.52;
+    var blockX = cx - blockW / 2;
+    var blockY = H * 0.42 - blockH / 2;
+    var letterScale = Math.max(0.72, Math.min(1, blockW / 780));
+
+    /* particles in a single pass: additive ("lighter") blending makes draw
+       order irrelevant, so the old back/front double loop was pure cost.
+       Depth still reads through size and alpha. While morphing each grain
+       flies from its letter spot to the tree with an elastic overshoot and
+       a swirl around the trunk axis. */
+    var effR = maxR * (1 + 0.014 * Math.sin(time * 1.5) * morphG); /* breathing */
+    var themeWave = (now - themeWaveStart) / 1050;
+    var swirlCY = topY + treeH * 0.45;
+    var cosRot = Math.cos(rot), sinRot = Math.sin(rot);
+    var inTree = morphG >= 1;
+    for (var j = 0; j < active; j++) {
+      var p = particles[j];
+      var cosA = p.cosA * cosRot - p.sinA * sinRot;
+      var z = p.sinA * cosRot + p.cosA * sinRot;
+      var depth = 0.72 + 0.38 * ((z + 1) / 2);
+      var twSin = SIN_LUT[(((time * p.tw * 2.2 + p.phase * 3) * 162.97466) | 0) & 1023];
+      var twinkle = 0.62 + 0.38 * twSin;
+      var treeX = cx + cosA * p.rad * effR;
+      var treeY = topY + p.t * treeH + twSin * 1.5;
+      var treeSize = p.size * depth * (p.kind === 2 ? 0.85 + 0.45 * twinkle : 0.8 + 0.3 * twinkle);
+      var treeAlpha = (0.35 + 0.65 * ((z + 1) / 2)) * twinkle *
+        (p.kind === 0 ? 0.74 : p.kind === 1 ? 0.95 : p.kind === 2 ? 1 : 0.82);
+      if (p.kind === 1) treeAlpha *= 0.78 + 0.42 * SIN_LUT[(((time * 5 - p.t * 15 + 62.8319) * 162.97466) | 0) & 1023]; /* garland chase */
+      treeAlpha = treeAlpha < 0.06 ? 0.06 : treeAlpha > 1 ? 1 : treeAlpha;
+      var treeSprite = p.treeSprite, pop = 1;
+      if (themeWave < 1) {
+        var switchAt = (1 - p.t) * 0.72;
+        if (themeWave < switchAt) treeSprite = p.prevSprite;
+        else if (themeWave - switchAt < 0.16) pop = 1 + 0.85 * Math.sin((themeWave - switchAt) / 0.16 * Math.PI);
+      }
+      var x, y, s, sprite, alpha;
+      if (inTree) {
+        x = treeX; y = treeY; s = treeSize; sprite = treeSprite; alpha = treeAlpha;
+      } else {
+        var mp = (morphG - p.delay) / 0.68;
+        mp = mp < 0 ? 0 : mp > 1 ? 1 : mp;
+        if (mp >= 1) {
+          x = treeX; y = treeY; s = treeSize; sprite = treeSprite; alpha = treeAlpha;
+        } else {
+          var lx = blockX + p.lx * blockW;
+          var ly = blockY + p.ly * blockH + twSin * 1.1;
+          var letterSize = p.letterSize * letterScale * (0.85 + 0.3 * twinkle);
+          var letterAlpha = 0.64 + 0.34 * twinkle;
+          if (mp <= 0) {
+            x = lx; y = ly; s = letterSize; sprite = p.letterSprite; alpha = letterAlpha;
+          } else {
+            var e = mp < 0.5 ? 4 * mp * mp * mp : 1 - Math.pow(-2 * mp + 2, 3) / 2;
+            var eb = 1 + 2.70158 * Math.pow(mp - 1, 3) + 1.70158 * Math.pow(mp - 1, 2); /* easeOutBack */
+            var arc = Math.sin(e * Math.PI);
+            x = lx + (treeX - lx) * eb + arc * p.sway;
+            y = ly + (treeY - ly) * eb - arc * p.arc;
+            x += -(y - swirlCY) * arc * 0.16; /* swirl */
+            y += (x - cx) * arc * 0.10;
+            s = (letterSize + (treeSize - letterSize) * e) * (1 + arc * 0.35);
+            sprite = e < 0.35 ? p.letterSprite : e < 0.55 ? p.midSprite : e < 0.7 ? p.flashSprite : treeSprite;
+            alpha = letterAlpha + (treeAlpha - letterAlpha) * e;
+          }
+        }
+      }
+      s *= pop;
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(sprite, x - s / 2, y - s / 2, s, s);
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+
+    /* star fades in as the tree completes */
+    if (morphG > 0.55) {
+      var pulse = 1 + 0.10 * Math.sin(time * 2.4);
+      var starA = Math.min(1, (morphG - 0.55) / 0.45);
+      var starPop = 1 + 2.70158 * Math.pow(starA - 1, 3) + 1.70158 * Math.pow(starA - 1, 2);
+      drawStar(cx, topY - 16, Math.min(19, maxR * 0.095 + 6) * pulse * Math.max(0.05, starPop), theme.star, pulse, starA);
+    }
+
+    if (mode === "tree" && !reduced && now > nextSparkle) {
+      nextSparkle = now + 2400 + Math.random() * 1900;
+      var st = 0.15 + Math.random() * 0.75;
+      burst(cx + (Math.random() - 0.5) * 1.5 * profile(st) * maxR, topY + st * treeH, 30);
+    }
+
+    /* sparks */
+    ctx.globalCompositeOperation = "lighter";
+    for (var m = sparks.length - 1; m >= 0; m--) {
+      var sp = sparks[m];
+      sp.life -= sp.decay * dt;
+      if (sp.life <= 0) { sparks.splice(m, 1); continue; }
+      sp.vy += 260 * dt;
+      sp.vx *= (1 - 1.6 * dt);
+      sp.x += sp.vx * dt;
+      sp.y += sp.vy * dt;
+      var ss = sp.size * sp.life;
+      ctx.globalAlpha = sp.life;
+      ctx.drawImage(spriteFor(sp.color), sp.x - ss / 2, sp.y - ss / 2, ss, ss);
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+
+    /* snow: sprite stamps instead of a path arc + fill per flake */
+    if (snowOn) {
+      var snowSprite = spriteFor("#fff6e0");
+      for (var n = 0; n < SNOW_N; n++) {
+        var f = snow[n];
+        if (!reduced) {
+          f.y += f.v * dt;
+          f.sway += dt * 1.1;
+          if (f.y > 1.02) { f.y = -0.02; f.x = Math.random(); }
+        }
+        var fx = f.x * W + Math.sin(f.sway) * 14;
+        var fs = f.r * 3.4;
+        ctx.globalAlpha = f.a;
+        ctx.drawImage(snowSprite, fx - fs / 2, f.y * H - fs / 2, fs, fs);
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  var last = performance.now(), nextSparkle = 0;
+  resize();
+  window.addEventListener("resize", resize);
+  document.addEventListener("visibilitychange", function () {
+    last = performance.now();
+  });
+  requestAnimationFrame(frame);
+
+})();
+</script>
+</body>
+</html>
